@@ -301,7 +301,15 @@ class OLSClient:
                 # Some vocabularies model their terms as OWL individuals,
                 # not classes — ROR's organisations are the case in point —
                 # and OLS serves those only under /individuals/.
-                data = self._make_request(f"{base}/individuals/{encoded_iri}")
+                try:
+                    data = self._make_request(f"{base}/individuals/{encoded_iri}")
+                except OLSAPIError as e:
+                    if e.status_code != 404:
+                        raise
+                    # A scoped search also returns properties, for example
+                    # in dcterms and skos, and OLS serves those only
+                    # under /properties/.
+                    data = self._make_request(f"{base}/properties/{encoded_iri}")
             result = _extract_term(data)
             self._cache_term[cache_key] = result
             return result
