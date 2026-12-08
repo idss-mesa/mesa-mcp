@@ -307,6 +307,56 @@ class TestGetTerm:
         assert result["label"] == "University of Arizona"
         assert result["curie"] == "ror:03m2x1q45"
 
+    def test_get_term_falls_back_to_properties(self, client: OLSClient, mocker) -> None:
+        """Dublin Core terms are properties: /classes/ and /individuals/ 404."""
+        iri = "http://purl.org/dc/terms/type"
+        prop = {
+            "label": ["Type"],
+            "iri": iri,
+            "curie": "DCTERMS:type",
+            "definition": ["The nature or genre of the resource."],
+            "ontologyId": "dcterms",
+        }
+        get_spy = mocker.patch.object(
+            client.session,
+            "get",
+            side_effect=[
+                make_response(404, {"message": "Not found"}),
+                make_response(404, {"message": "Not found"}),
+                make_response(200, prop),
+            ],
+        )
+        result = client.get_term("dcterms", iri)
+
+        urls = [c.args[0] for c in get_spy.call_args_list]
+        assert len(urls) == 3
+        assert "/ontologies/dcterms/classes/" in urls[0]
+        assert "/ontologies/dcterms/individuals/" in urls[1]
+        assert "/ontologies/dcterms/properties/" in urls[2]
+        assert result is not None
+        assert result["label"] == "Type"
+        assert result["curie"] == "DCTERMS:type"
+        assert result["description"] == "The nature or genre of the resource."
+
+    def test_get_term_three_404s_return_none(self, client: OLSClient, mocker) -> None:
+        """A 404 from classes, individuals, and properties means not found."""
+        get_spy = mocker.patch.object(
+            client.session,
+            "get",
+            side_effect=[
+                make_response(404, {"message": "Not found"}),
+                make_response(404, {"message": "Not found"}),
+                make_response(404, {"message": "Not found"}),
+            ],
+        )
+        assert client.get_term("dcterms", "http://example.com/missing") is None
+
+        urls = [c.args[0] for c in get_spy.call_args_list]
+        assert len(urls) == 3
+        assert "/classes/" in urls[0]
+        assert "/individuals/" in urls[1]
+        assert "/properties/" in urls[2]
+
 
 # ---------------------------------------------------------------------------
 # get_term_children
